@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>APL Outlook AI Assistant</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-mark"><span class="spark">✦</span></div>
+      <div class="brand-copy">
+        <div class="brand-name">APL Outlook AI</div>
+        <div class="brand-subtitle">Your workday, organized</div>
+      </div>
+      <div class="header-status"><span class="status-dot"></span><span id="environmentLabel">Prototype</span></div>
+    </header>
+
+    <nav class="tabs" aria-label="Assistant sections">
+      <button class="tab active" data-view="assistant">Assistant</button>
+      <button class="tab" data-view="procurement">Procurement</button>
+      <button class="tab" data-view="followups">Follow-ups</button>
+    </nav>
+
+    <main>
+      <section id="view-assistant" class="view active-view">
+        <div class="welcome-row">
+          <div>
+            <div class="eyebrow">PERSONAL WORK ASSISTANT</div>
+            <h1>Good day.</h1>
+            <p class="muted">Ask about the email you're reading or choose a task below.</p>
+          </div>
+          <div class="avatar">AI</div>
+        </div>
+
+        <div class="connection-card">
+          <div class="connection-icon">✉</div>
+          <div class="connection-copy">
+            <strong id="mailStateTitle">Outlook context not loaded</strong>
+            <span id="mailStateText">Open an email and load it into the assistant. No mailbox-wide access is enabled.</span>
+          </div>
+          <button id="loadEmailBtn" class="button button-primary small">Load email</button>
+        </div>
+
+        <div class="section-heading">
+          <h2>Quick actions</h2>
+          <span class="mini-label">CURRENT EMAIL</span>
+        </div>
+        <div class="action-grid">
+          <button class="action-card" data-action="summary"><span class="action-icon blue">≡</span><span><b>Summarize email</b><small>Key points at a glance</small></span></button>
+          <button class="action-card" data-action="actions"><span class="action-icon violet">✓</span><span><b>Extract action items</b><small>Tasks, owners and dates</small></span></button>
+          <button class="action-card" data-action="reply"><span class="action-icon amber">↩</span><span><b>Draft a reply</b><small>Prepare, don't send</small></span></button>
+          <button class="action-card" data-action="procurement"><span class="action-icon teal">▦</span><span><b>Procurement review</b><small>PO, RFQ, price and delivery</small></span></button>
+        </div>
+
+        <div class="section-heading chat-heading">
+          <h2>Chat with your assistant</h2>
+          <span class="mode-pill">DEMO MODE</span>
+        </div>
+        <div id="chatHistory" class="chat-history" aria-live="polite">
+          <div class="message assistant-message">
+            <div class="message-avatar">✦</div>
+            <div class="message-bubble"><p>Hello. I’m your APL Outlook assistant prototype.</p><p>Load an email, then ask me to summarize it, identify commitments, or prepare a procurement follow-up. This build processes sample/current-item text locally; the AI model is not connected yet.</p></div>
+          </div>
+        </div>
+        <form id="chatForm" class="composer">
+          <input id="chatInput" type="text" autocomplete="off" placeholder="Ask about this email..." aria-label="Ask the assistant" />
+          <button class="send-button" type="submit" aria-label="Send message">➤</button>
+        </form>
+        <div class="privacy-note"><span>⌑</span> Prototype: email content is not sent to an AI service or external server.</div>
+      </section>
+
+      <section id="view-procurement" class="view">
+        <div class="page-title"><div class="eyebrow">PROCUREMENT INTELLIGENCE</div><h1>Correspondence review</h1><p class="muted">Extract useful procurement details from the email currently open in Outlook.</p></div>
+        <div class="procurement-banner"><span>▦</span><div><b>Current email analysis</b><small>Load an email first, then run the review.</small></div></div>
+        <button id="runProcurementBtn" class="button button-primary full">Analyze current email</button>
+        <div id="procurementResults" class="result-panel empty-state">No email analyzed yet.</div>
+        <div class="disclaimer">Local prototype rules only. Validate extracted commercial details against the original email before relying on them.</div>
+      </section>
+
+      <section id="view-followups" class="view">
+        <div class="page-title"><div class="eyebrow">TASK & FOLLOW-UP DESK</div><h1>Next actions</h1><p class="muted">A working area for reminders and correspondence that needs attention.</p></div>
+        <div class="followup-summary">
+          <div class="metric"><strong id="actionCount">0</strong><span>Potential actions</span></div>
+          <div class="metric"><strong id="dateCount">0</strong><span>Dates found</span></div>
+        </div>
+        <button id="extractFollowupsBtn" class="button button-primary full">Extract from current email</button>
+        <div id="followupList" class="followup-list empty-state">Load an email and extract its possible action items.</div>
+        <div class="disclaimer">This prototype does not create Outlook tasks or send reminders.</div>
+      </section>
+    </main>
+
+    <footer class="footer"><span>APL Outlook AI Assistant</span><span>Prototype v0.1.0</span></footer>
+  </div>
+  <script src="taskpane.js"></script>
+</body>
+</html>
