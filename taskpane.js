@@ -6,7 +6,7 @@
 (function () {
   'use strict';
 
-  var state = { officeReady: false, itemLoaded: false, currentEmail: null };
+  var state = { officeReady: false, itemLoaded: false, currentEmail: null, monitorTimer: null, lastScanAt: null, handlerRegistered: false };
   function $(id) { return document.getElementById(id); }
 
   function escapeHtml(value) {
@@ -101,13 +101,118 @@
         state.currentEmail = basic;
         state.itemLoaded = true;
         setMailStatus('Current Outlook email loaded', 'Only the message currently open in Outlook has been read. No mailbox-wide scan is active.');
-        addMessage('Current email loaded: ' + basic.subject + '. You can now run a local preview summary, extract possible action items, or review procurement details.', 'assistant');
+        addMessage('Current email loaded: ' + basic.subject, 'assistant');
+        autoSuggest(basic);
       } else {
         state.currentEmail = basic;
         state.itemLoaded = true;
         setMailStatus('Email loaded with body-access issue', result.error ? result.error.message : 'Outlook did not return the body.');
       }
     });
+  }
+
+
+  function suggestedReply(email) {
+    var name = email.from.split('<')[0].replace(/^\s+|\s+$/g, '') || 'Sir/Madam';
+    return 'Dear ' + name + ',\n\nThank you for your email. We have noted the information shared. We will review the details and revert with our feedback shortly.\n\nRegards,\nProcurement';
+  }
+
+  function autoSuggest(email) {
+    addMessage('Auto summary: ' + summarize(email.body), 'assistant');
+    addMessage('Suggested action: ' + findActions(email.body)[0], 'assistant');
+    addMessage('Suggested reply (review before sending):\n' + suggestedReply(email), 'assistant');
+    renderProcurement();
+    renderFollowups();
+  }
+
+  function xmlText(parent, localName) {
+    var all = parent.getElementsByTagName('*');
+    for (var i = 0; i < all.length; i++) {
+      var n = all[i].nodeName || '';
+      if (n === localName || n.substring(n.length - localName.length - 1) === ':' + localName) {
+        return all[i].textContent || all[i].text || '';
+      }
+    }
+    return '';
+  }
+
+  function classifyMail(subject, isRead) {
+    var s = String(subject || '').toLowerCase();
+    if (/urgent|approval|approve|payment|overdue|deadline/.test(s)) return 'High';
+    if (/rfq|quotation|quote|purchase order|\bpo\b|delivery|tender|bid/.test(s)) return 'Procurement';
+    if (!isRead) return 'Unread';
+    return 'Normal';
+  }
+
+  function setMonitor(title, text) {
+    var a = $('monitorTitle'); var b = $('monitorText');
+    if (a) a.textContent = title;
+    if (b) b.textContent = text;
+  }
+
+  function scanMailbox() {
+    if (!window.Office || !Office.context || !Office.context.mailbox || typeof Office.context.mailbox.makeEwsRequestAsync !== 'function') {
+      setMonitor('Mailbox monitor unavailable', 'EWS mailbox access is not available in this Outlook session. Check that the v0.2.0 ReadWriteMailbox manifest is installed.');
+      return;
+    }
+    setMonitor('Scanning mailbox...', 'Reading the 50 most recent Inbox messages through Exchange.');
+    var soap = '<?xml version="1.0" encoding="utf-8"?>' +
+      '<soap:Envelope xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages" xmlns:t="http://schemas.microsoft.com/exchange/services/2006/types" xmlns:soap="http://schemas.xmlsoap/soap/envelope/">' +
+      '<soap:Header><t:RequestServerVersion Version="Exchange2010_SP2"/></soap:Header>' +
+      '<soap:Body><m:FindItem Traversal="Shallow"><m:ItemShape><t:BaseShape>IdOnly</t:BaseShape><t:AdditionalProperties>' +
+      '<t:FieldURI FieldURI="item:Subject"/><t:FieldURI FieldURI="message:From"/><t:FieldURI FieldURI="item:DateTimeReceived"/>' +
+      '<t:FieldURI FieldURI="message:IsRead"/><t:FieldURI FieldURI="item:Importance"/>' +
+      '</t:AdditionalProperties></m:ItemShape>' +
+      '<m:IndexedPageItemView MaxEntriesReturned="50" Offset="0" BasePoint="Beginning"/>' +
+      '<m:SortOrder><t:FieldOrder Order="Descending"><t:FieldURI FieldURI="item:DateTimeReceived"/></t:FieldOrder></m:SortOrder>' +
+      '<m:ParentFolderIds><t:DistinguishedFolderId Id="inbox"/></m:ParentFolderIds>' +
+      '</m:FindItem></soap:Body></soap:Envelope>';
+    Office.context.mailbox.makeEwsRequestAsync(soap, function (result) {
+      if (!result || result.status !== Office.AsyncResultStatus.Succeeded) {
+        var msg = (result && result.error && result.error.message) ? result.error.message : 'Exchange did not return mailbox data.';
+        setMonitor('Mailbox scan failed', msg);
+        $('mailboxResults').className = 'result-panel empty-state';
+        $('mailboxResults').textContent = 'Mailbox scan failed: ' + msg;
+        return;
+      }
+      var doc = new DOMParser().parseFromString(result.value, 'text/xml');
+      var all = doc.getElementsByTagName('*');
+      var messages = [];
+      for (var i = 0; i < all.length; i++) {
+        var n = all[i].nodeName || '';
+        if (n === 'Message' || n.substring(n.length - 8) === ':Message') messages.push(all[i]);
+      }
+      var unread = 0; var high = 0; var proc = 0;
+      var html = '<div class="result-block"><h3>Recent Inbox attention list</h3><ul>';
+      var shown = 0;
+      for (var j = 0; j < messages.length; j++) {
+        var subject = xmlText(messages[j], 'Subject') || '(No subject)';
+        var fromName = xmlText(messages[j], 'Name');
+        var fromAddr = xmlText(messages[j], 'EmailAddress');
+        var received = xmlText(messages[j], 'DateTimeReceived');
+        var isRead = String(xmlText(messages[j], 'IsRead')).toLowerCase() === 'true';
+        var cls = classifyMail(subject, isRead);
+        if (!isRead) unread++;
+        if (cls === 'High') high++;
+        if (cls === 'Procurement') proc++;
+        if (shown < 15) {
+          html += '<li><b>' + escapeHtml(cls) + (isRead ? '' : ' / Unread') + ':</b> ' + escapeHtml(subject) +
+            '<br><small>' + escapeHtml(fromName || fromAddr || 'Sender unavailable') + (received ? ' - ' + escapeHtml(new Date(received).toLocaleString()) : '') + '</small></li>';
+          shown++;
+        }
+      }
+      html += '</ul></div>';
+      state.lastScanAt = new Date();
+      setMonitor('Mailbox monitor active', 'Scanned ' + messages.length + ' recent Inbox messages at ' + state.lastScanAt.toLocaleTimeString() + '. Unread: ' + unread + ', High: ' + high + ', Procurement: ' + proc + '. Refreshes every 5 minutes while pane is open.');
+      $('mailboxResults').className = 'result-panel';
+      $('mailboxResults').innerHTML = messages.length ? html : 'No Inbox messages were returned by Exchange.';
+    });
+  }
+
+  function startMonitoring() {
+    scanMailbox();
+    if (state.monitorTimer) clearInterval(state.monitorTimer);
+    state.monitorTimer = setInterval(scanMailbox, 5 * 60 * 1000);
   }
 
   function sentences(text) {
@@ -168,7 +273,7 @@
     } else if (action === 'actions') {
       addMessage('Possible action items detected by local text rules:\n\u2022 ' + findActions(txt).join('\n\u2022 '), 'assistant');
     } else if (action === 'reply') {
-      var draft = 'Dear ' + (email.from.split('<')[0].replace(/^\s+|\s+$/g, '') || 'Sir/Madam') + ',\n\nThank you for your email. We have noted the information shared. We will review the details and revert with our feedback shortly.\n\nRegards,\nProcurement';
+      var draft = suggestedReply(email);
       addMessage('Suggested reply draft (review and edit before use):\n' + draft, 'assistant');
     } else if (action === 'procurement') {
       renderProcurement();
@@ -243,10 +348,21 @@
   }
 
   function markOfficeReady() {
+    if (state.officeReady) return;
     state.officeReady = true;
     var label = $('environmentLabel');
-    if (label) label.textContent = 'Outlook preview';
-    setMailStatus('Outlook ready', 'Click Load email to read the message currently open.');
+    if (label) label.textContent = 'Outlook connected';
+    setMailStatus('Outlook ready', 'Auto-loading the open email and starting mailbox monitoring.');
+    try {
+      if (!state.handlerRegistered && Office.context && Office.context.mailbox && Office.context.mailbox.addHandlerAsync && Office.EventType && Office.EventType.ItemChanged) {
+        state.handlerRegistered = true;
+        Office.context.mailbox.addHandlerAsync(Office.EventType.ItemChanged, function () {
+          if (Office.context.mailbox.item) loadCurrentOutlookItem();
+        });
+      }
+    } catch (e) { /* Pinning/ItemChanged may be unavailable on older builds. */ }
+    if (Office.context && Office.context.mailbox && Office.context.mailbox.item) loadCurrentOutlookItem();
+    startMonitoring();
   }
 
   function init() {
@@ -257,6 +373,7 @@
       })(tabs[i]);
     }
     $('loadEmailBtn').addEventListener('click', loadCurrentOutlookItem);
+    var scanBtn = $('scanMailboxBtn'); if (scanBtn) scanBtn.addEventListener('click', scanMailbox);
     var actionBtns = document.querySelectorAll('[data-action]');
     for (var j = 0; j < actionBtns.length; j++) {
       (function (btn) {

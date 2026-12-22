@@ -40,10 +40,20 @@
           <div class="connection-icon">✉</div>
           <div class="connection-copy">
             <strong id="mailStateTitle">Outlook context not loaded</strong>
-            <span id="mailStateText">Open an email and load it into the assistant. No mailbox-wide access is enabled.</span>
+            <span id="mailStateText">The assistant auto-loads the open email and monitors your mailbox while this pane is open.</span>
           </div>
           <button id="loadEmailBtn" class="button button-primary small">Load email</button>
         </div>
+
+        <div class="connection-card">
+          <div class="connection-icon">◎</div>
+          <div class="connection-copy">
+            <strong id="monitorTitle">Mailbox monitor</strong>
+            <span id="monitorText">Waiting for Outlook. Scans recent Inbox mail and refreshes every 5 minutes while the pane stays open.</span>
+          </div>
+          <button id="scanMailboxBtn" class="button button-primary small">Scan mailbox</button>
+        </div>
+        <div id="mailboxResults" class="result-panel empty-state">Mailbox scan has not run yet.</div>
 
         <div class="section-heading">
           <h2>Quick actions</h2>
@@ -70,7 +80,7 @@
           <input id="chatInput" type="text" autocomplete="off" placeholder="Ask about this email..." aria-label="Ask the assistant" />
           <button class="send-button" type="submit" aria-label="Send message">➤</button>
         </form>
-        <div class="privacy-note"><span>⌑</span> Prototype: email content is not sent to an AI service or external server.</div>
+        <div class="privacy-note"><span>⌑</span> Prototype: mailbox data is read through Exchange and processed locally in this pane; it is not sent to an AI service yet.</div>
       </section>
 
       <section id="view-procurement" class="view">
@@ -93,8 +103,8 @@
       </section>
     </main>
 
-    <footer class="footer"><span>APL Outlook AI Assistant</span><span>Prototype v0.1.0</span></footer>
+    <footer class="footer"><span>APL Outlook AI Assistant</span><span>Prototype v0.2.0</span></footer>
   </div>
-  <script src="taskpane.js?v=0.1.0.3"></script>
+  <script src="taskpane.js?v=0.2.0"></script>
 </body>
 </html>
