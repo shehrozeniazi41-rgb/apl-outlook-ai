@@ -4,7 +4,7 @@
            xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0"
            xsi:type="MailApp">
   <Id>27e8a0bb-3bfe-47c8-bd0c-5b8d5b9a9d21</Id>
-  <Version>0.2.0.0</Version>
+  <Version>0.2.0.1</Version>
   <ProviderName>APL Outlook AI Prototype</ProviderName>
   <DefaultLocale>en-US</DefaultLocale>
   <DisplayName DefaultValue="APL Outlook AI Assistant" />
@@ -37,7 +37,9 @@
   </Rule>
   <DisableEntityHighlighting>false</DisableEntityHighlighting>
   <VersionOverrides xmlns="http://schemas.microsoft.com/office/mailappversionoverrides"
-                    xsi:type="VersionOverridesV1_1">
+                    xsi:type="VersionOverridesV1_0">
+    <VersionOverrides xmlns="http://schemas.microsoft.com/office/mailappversionoverrides/1.1"
+                      xsi:type="VersionOverridesV1_1">
     <Requirements>
       <bt:Sets DefaultMinVersion="1.5">
         <bt:Set Name="Mailbox" />
@@ -92,5 +94,6 @@
         <bt:String id="TaskpaneButton.Description" DefaultValue="Open the APL Outlook AI Assistant to monitor mail and review this message." />
       </bt:LongStrings>
     </Resources>
+    </VersionOverrides>
   </VersionOverrides>
 </OfficeApp>
