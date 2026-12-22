@@ -1,32 +1,35 @@
-/* APL Outlook AI Assistant prototype v0.1.0
+/* APL Outlook AI Assistant prototype v0.1.0.3
+   ES5-compatible for older Classic Outlook webviews.
    Privacy by design: no email content is sent to a backend or AI provider in this build.
    Outlook access is limited to the currently opened message (ReadItem permission).
 */
 (function () {
   'use strict';
 
-  const state = { officeReady: false, itemLoaded: false, currentEmail: null };
-  const $ = (id) => document.getElementById(id);
+  var state = { officeReady: false, itemLoaded: false, currentEmail: null };
+  function $(id) { return document.getElementById(id); }
 
   function escapeHtml(value) {
-    return String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[c]));
+    return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
   }
 
   function addMessage(text, role) {
-    const row = document.createElement('div');
+    var row = document.createElement('div');
     row.className = 'message ' + (role === 'user' ? 'user-message' : 'assistant-message');
-    const avatar = document.createElement('div');
+    var avatar = document.createElement('div');
     avatar.className = 'message-avatar';
-    avatar.textContent = role === 'user' ? 'You' : '✦';
-    const bubble = document.createElement('div');
+    avatar.textContent = role === 'user' ? 'You' : '\u2726';
+    var bubble = document.createElement('div');
     bubble.className = 'message-bubble';
-    String(text).split(/\n+/).filter(Boolean).forEach((line) => {
-      const p = document.createElement('p');
-      p.textContent = line;
+    var lines = String(text).split(/\n+/);
+    for (var i = 0; i < lines.length; i++) {
+      if (!lines[i]) continue;
+      var p = document.createElement('p');
+      p.textContent = lines[i];
       bubble.appendChild(p);
-    });
+    }
     row.appendChild(avatar);
     row.appendChild(bubble);
     $('chatHistory').appendChild(row);
@@ -34,8 +37,9 @@
   }
 
   function setMailStatus(title, text) {
-    $('mailStateTitle').textContent = title;
-    $('mailStateText').textContent = text;
+    var t = $('mailStateTitle'); var b = $('mailStateText');
+    if (t) t.textContent = title;
+    if (b) b.textContent = text;
   }
 
   function getDemoEmail() {
@@ -50,7 +54,8 @@
   }
 
   function loadCurrentOutlookItem() {
-    if (!state.officeReady || !window.Office || !Office.context || !Office.context.mailbox || !Office.context.mailbox.item) {
+    setMailStatus('Loading current email...', 'Reading only the message currently open in Outlook.');
+    if (!window.Office || !Office.context || !Office.context.mailbox || !Office.context.mailbox.item) {
       state.currentEmail = getDemoEmail();
       state.itemLoaded = true;
       setMailStatus('Demo email loaded', 'Outlook context is unavailable in browser preview. This is sample data, not your mailbox.');
@@ -58,18 +63,22 @@
       return;
     }
 
-    const item = Office.context.mailbox.item;
-    let from = 'Sender unavailable';
+    var item = Office.context.mailbox.item;
+    var from = 'Sender unavailable';
     try {
       if (item.from) from = (item.from.displayName || '') + (item.from.emailAddress ? ' <' + item.from.emailAddress + '>' : '');
-    } catch (_) { /* Some clients restrict optional properties. */ }
+    } catch (e1) { /* Some clients restrict optional properties. */ }
 
-    let to = '';
+    var to = '';
     try {
-      if (item.to && Array.isArray(item.to)) to = item.to.map((r) => r.displayName || r.emailAddress).join('; ');
-    } catch (_) { /* Optional field. */ }
+      if (item.to && item.to.length) {
+        var names = [];
+        for (var i = 0; i < item.to.length; i++) names.push(item.to[i].displayName || item.to[i].emailAddress);
+        to = names.join('; ');
+      }
+    } catch (e2) { /* Optional field. */ }
 
-    const basic = {
+    var basic = {
       subject: item.subject || '(No subject)',
       from: from,
       to: to || 'Not available',
@@ -101,54 +110,65 @@
     });
   }
 
-  function getText() {
-    return state.currentEmail ? [state.currentEmail.subject, state.currentEmail.from, state.currentEmail.body].join('\n') : '';
-  }
-
   function sentences(text) {
-    return String(text || '').replace(/\r/g, '').split(/(?<=[.!?])\s+|\n+/).map(s => s.trim()).filter(s => s.length > 18);
+    var normalized = String(text || '').replace(/\r/g, '').replace(/([.!?])\s+/g, '$1\n');
+    var parts = normalized.split(/\n+/);
+    var out = [];
+    for (var i = 0; i < parts.length; i++) {
+      var s = parts[i].replace(/^\s+|\s+$/g, '');
+      if (s.length > 18) out.push(s);
+    }
+    return out;
   }
 
   function findActions(text) {
-    const lines = sentences(text);
-    const cues = /(please|kindly|request|confirm|submit|provide|send|share|arrange|deliver|complete|review|approve|respond|revert|proceed|payment|schedule|within|before|by\s+\d)/i;
-    const found = lines.filter(s => cues.test(s)).slice(0, 7);
+    var lines = sentences(text);
+    var cues = /(please|kindly|request|confirm|submit|provide|send|share|arrange|deliver|complete|review|approve|respond|revert|proceed|payment|schedule|within|before|by\s+\d)/i;
+    var found = [];
+    for (var i = 0; i < lines.length && found.length < 7; i++) {
+      if (cues.test(lines[i])) found.push(lines[i]);
+    }
     return found.length ? found : ['No clear action sentence was identified by the local rules. Review the full message manually.'];
   }
 
   function summarize(text) {
-    const body = String(text || '').replace(/\s+/g, ' ').trim();
-    const parts = sentences(body);
-    const picks = parts.slice(0, 3);
+    var body = String(text || '').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+    var parts = sentences(body);
+    var picks = parts.slice(0, 3);
     if (!picks.length) return 'There is not enough message text to create a preview summary.';
     return picks.join(' ') + (parts.length > 3 ? ' [Preview limited to the opening points; review the full email.]' : '');
   }
 
   function procurementData(email) {
-    const t = [email.subject, email.body].join('\n');
-    const patterns = [
-      ['PO / Purchase Order', /\b(?:PO|P\.O\.?|purchase order)\s*(?:no\.?|#|number)?\s*[:\-]?\s*([A-Z0-9\-/]{3,})/i],
-      ['RFQ reference', /\bRFQ\s*(?:no\.?|#|number)?\s*[:\-]?\s*([A-Z0-9\-/]{3,})/i],
+    var t = [email.subject, email.body].join('\n');
+    var patterns = [
+      ['PO / Purchase Order', /\b(?:PO|P\.O\.?|purchase order)\s*(?:no\.?|#|number)?\s*[:\-]?\s*([A-Z0-9\-\/]{3,})/i],
+      ['RFQ reference', /\bRFQ\s*(?:no\.?|#|number)?\s*[:\-]?\s*([A-Z0-9\-\/]{3,})/i],
       ['Quoted amount', /\b(?:PKR|Rs\.?|USD|EUR)\s*([\d,]+(?:\.\d{1,2})?)/i],
       ['Delivery period', /\b(?:within|in|after)\s+(\d+\s*(?:working\s*)?(?:days?|weeks?|months?))/i],
       ['Validity', /\b(?:valid(?:ity)?|valid for)\s*(?:for)?\s*(\d+\s*days?)/i]
     ];
-    return patterns.map(([label, regex]) => ({ label, value: (t.match(regex) || [])[1] || 'Not detected' }));
+    var rows = [];
+    for (var i = 0; i < patterns.length; i++) {
+      var m = t.match(patterns[i][1]);
+      rows.push({ label: patterns[i][0], value: (m && m[1]) ? m[1] : 'Not detected' });
+    }
+    return rows;
   }
 
   function runAction(action) {
     if (!state.itemLoaded || !state.currentEmail) {
-      addMessage('Please click “Load email” first. I will only use the currently opened message.', 'assistant');
+      addMessage('Please click "Load email" first. I will only use the currently opened message.', 'assistant');
       return;
     }
-    const email = state.currentEmail;
-    const txt = email.body || '';
+    var email = state.currentEmail;
+    var txt = email.body || '';
     if (action === 'summary') {
       addMessage('Local preview summary (not AI-generated): ' + summarize(txt), 'assistant');
     } else if (action === 'actions') {
-      addMessage('Possible action items detected by local text rules:\n• ' + findActions(txt).join('\n• '), 'assistant');
+      addMessage('Possible action items detected by local text rules:\n\u2022 ' + findActions(txt).join('\n\u2022 '), 'assistant');
     } else if (action === 'reply') {
-      const draft = 'Dear ' + (email.from.split('<')[0].trim() || 'Sir/Madam') + ',\n\nThank you for your email. We have noted the information shared. We will review the details and revert with our feedback shortly.\n\nRegards,\nProcurement';
+      var draft = 'Dear ' + (email.from.split('<')[0].replace(/^\s+|\s+$/g, '') || 'Sir/Madam') + ',\n\nThank you for your email. We have noted the information shared. We will review the details and revert with our feedback shortly.\n\nRegards,\nProcurement';
       addMessage('Suggested reply draft (review and edit before use):\n' + draft, 'assistant');
     } else if (action === 'procurement') {
       renderProcurement();
@@ -162,11 +182,16 @@
       $('procurementResults').textContent = 'Load an email first.';
       return;
     }
-    const rows = procurementData(state.currentEmail);
+    var rows = procurementData(state.currentEmail);
+    var html = '<div class="result-block"><h3>Message</h3><p>' + escapeHtml(state.currentEmail.subject) + '</p></div>' +
+      '<div class="result-block"><h3>Detected details</h3><ul>';
+    for (var i = 0; i < rows.length; i++) html += '<li><b>' + escapeHtml(rows[i].label) + ':</b> ' + escapeHtml(rows[i].value) + '</li>';
+    html += '</ul></div><div class="result-block"><h3>Possible next actions</h3><ul>';
+    var actions = findActions(state.currentEmail.body);
+    for (var j = 0; j < actions.length; j++) html += '<li>' + escapeHtml(actions[j]) + '</li>';
+    html += '</ul></div>';
     $('procurementResults').className = 'result-panel';
-    $('procurementResults').innerHTML = '<div class="result-block"><h3>Message</h3><p>' + escapeHtml(state.currentEmail.subject) + '</p></div>' +
-      '<div class="result-block"><h3>Detected details</h3><ul>' + rows.map(r => '<li><b>' + escapeHtml(r.label) + ':</b> ' + escapeHtml(r.value) + '</li>').join('') + '</ul></div>' +
-      '<div class="result-block"><h3>Possible next actions</h3><ul>' + findActions(state.currentEmail.body).map(s => '<li>' + escapeHtml(s) + '</li>').join('') + '</ul></div>';
+    $('procurementResults').innerHTML = html;
   }
 
   function renderFollowups() {
@@ -177,59 +202,102 @@
       $('dateCount').textContent = '0';
       return;
     }
-    const actions = findActions(state.currentEmail.body);
-    const dateMatches = (state.currentEmail.body.match(/\b(?:\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}|\d+\s+(?:days?|weeks?|months?))\b/gi) || []);
+    var actions = findActions(state.currentEmail.body);
+    var dateMatches = (state.currentEmail.body.match(/\b(?:\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}|\d+\s+(?:days?|weeks?|months?))\b/gi) || []);
     $('actionCount').textContent = String(actions.length);
     $('dateCount').textContent = String(dateMatches.length);
+    var html = '';
+    for (var i = 0; i < actions.length; i++) html += '<div class="followup-item">' + escapeHtml(actions[i]) + '</div>';
     $('followupList').className = 'followup-list';
-    $('followupList').innerHTML = actions.map(s => '<div class="followup-item">' + escapeHtml(s) + '</div>').join('');
+    $('followupList').innerHTML = html;
   }
 
   function answerPrompt(prompt) {
-    const p = prompt.toLowerCase();
+    var p = prompt.toLowerCase();
     if (!state.itemLoaded || !state.currentEmail) return 'Load the current email first. This prototype does not search the mailbox or other folders.';
     if (/summar|brief|key point/.test(p)) return 'Local preview summary (not AI-generated): ' + summarize(state.currentEmail.body);
-    if (/action|task|pending|follow.?up|commitment/.test(p)) return 'Possible actions detected by local text rules:\n• ' + findActions(state.currentEmail.body).join('\n• ');
+    if (/action|task|pending|follow.?up|commitment/.test(p)) return 'Possible actions detected by local text rules:\n\u2022 ' + findActions(state.currentEmail.body).join('\n\u2022 ');
     if (/procure|quotation|quote|rfq|purchase order|\bpo\b|vendor|supplier|price|delivery/.test(p)) {
-      const fields = procurementData(state.currentEmail).map(x => x.label + ': ' + x.value).join('\n');
-      return 'Procurement fields detected by local matching rules:\n' + fields + '\n\nPlease verify against the source email.';
+      var fields = procurementData(state.currentEmail);
+      var lines = [];
+      for (var i = 0; i < fields.length; i++) lines.push(fields[i].label + ': ' + fields[i].value);
+      return 'Procurement fields detected by local matching rules:\n' + lines.join('\n') + '\n\nPlease verify against the source email.';
     }
-    if (/reply|respond|draft/.test(p)) return 'I can prepare a draft for review. Use “Draft a reply” under Quick actions. This prototype cannot send email.';
+    if (/reply|respond|draft/.test(p)) return 'I can prepare a draft for review. Use "Draft a reply" under Quick actions. This prototype cannot send email.';
     return 'I can currently preview the open email, summarize its text, extract possible actions, and detect common procurement references. The AI model and mailbox-wide search are not connected in this first build.';
   }
 
+  function hasClass(el, cls) { return (' ' + el.className + ' ').indexOf(' ' + cls + ' ') >= 0; }
+  function addClass(el, cls) { if (!hasClass(el, cls)) el.className += ' ' + cls; }
+  function removeClass(el, cls) { el.className = (' ' + el.className + ' ').replace(' ' + cls + ' ', ' ').replace(/^\s+|\s+$/g, ''); }
+
   function switchView(view) {
-    document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.view === view));
-    document.querySelectorAll('.view').forEach(v => v.classList.toggle('active-view', v.id === 'view-' + view));
+    var tabs = document.querySelectorAll('.tab');
+    for (var i = 0; i < tabs.length; i++) {
+      if (tabs[i].getAttribute('data-view') === view) addClass(tabs[i], 'active'); else removeClass(tabs[i], 'active');
+    }
+    var views = document.querySelectorAll('.view');
+    for (var j = 0; j < views.length; j++) {
+      if (views[j].id === 'view-' + view) addClass(views[j], 'active-view'); else removeClass(views[j], 'active-view');
+    }
+  }
+
+  function markOfficeReady() {
+    state.officeReady = true;
+    var label = $('environmentLabel');
+    if (label) label.textContent = 'Outlook preview';
+    setMailStatus('Outlook ready', 'Click Load email to read the message currently open.');
   }
 
   function init() {
-    document.querySelectorAll('.tab').forEach(btn => btn.addEventListener('click', () => switchView(btn.dataset.view)));
+    var tabs = document.querySelectorAll('.tab');
+    for (var i = 0; i < tabs.length; i++) {
+      (function (btn) {
+        btn.addEventListener('click', function () { switchView(btn.getAttribute('data-view')); });
+      })(tabs[i]);
+    }
     $('loadEmailBtn').addEventListener('click', loadCurrentOutlookItem);
-    document.querySelectorAll('[data-action]').forEach(btn => btn.addEventListener('click', () => runAction(btn.dataset.action)));
+    var actionBtns = document.querySelectorAll('[data-action]');
+    for (var j = 0; j < actionBtns.length; j++) {
+      (function (btn) {
+        btn.addEventListener('click', function () { runAction(btn.getAttribute('data-action')); });
+      })(actionBtns[j]);
+    }
     $('runProcurementBtn').addEventListener('click', renderProcurement);
     $('extractFollowupsBtn').addEventListener('click', renderFollowups);
     $('chatForm').addEventListener('submit', function (event) {
-      event.preventDefault();
-      const value = $('chatInput').value.trim();
+      if (event.preventDefault) event.preventDefault();
+      var value = $('chatInput').value.replace(/^\s+|\s+$/g, '');
       if (!value) return;
       addMessage(value, 'user');
       $('chatInput').value = '';
       addMessage(answerPrompt(value), 'assistant');
     });
 
-    if (window.Office && Office.onReady) {
-      Office.onReady(function (info) {
-        state.officeReady = !!(info && info.host === Office.HostType.Outlook);
-        $('environmentLabel').textContent = state.officeReady ? 'Outlook preview' : 'Browser demo';
-        if (state.officeReady) setMailStatus('Outlook ready', 'Click Load email to read the message currently open.');
-        else setMailStatus('Browser demo mode', 'Sample data only. Open this page through Outlook to test current-message access.');
-      });
+    setMailStatus('Assistant ready', 'Click Load email to read the message currently open.');
+    if (window.Office) {
+      if (Office.onReady) {
+        Office.onReady(function (info) {
+          if (info && info.host === Office.HostType.Outlook) markOfficeReady();
+          else if (Office.context && Office.context.mailbox) markOfficeReady();
+        });
+      }
+      /* Older Outlook/Office.js builds use Office.initialize instead of onReady. */
+      var previousInitialize = Office.initialize;
+      Office.initialize = function (reason) {
+        if (typeof previousInitialize === 'function') previousInitialize(reason);
+        markOfficeReady();
+      };
     } else {
-      $('environmentLabel').textContent = 'Browser demo';
+      var label = $('environmentLabel');
+      if (label) label.textContent = 'Browser demo';
       setMailStatus('Browser demo mode', 'Office.js is not available. This preview uses sample data only.');
     }
   }
 
-  document.addEventListener('DOMContentLoaded', init);
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
 })();

@@ -4,7 +4,7 @@
            xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0"
            xsi:type="MailApp">
   <Id>27e8a0bb-3bfe-47c8-bd0c-5b8d5b9a9d21</Id>
-  <Version>0.1.0.2</Version>
+  <Version>0.1.0.3</Version>
   <ProviderName>APL Outlook AI Prototype</ProviderName>
   <DefaultLocale>en-US</DefaultLocale>
   <DisplayName DefaultValue="APL Outlook AI Assistant" />
@@ -26,7 +26,7 @@
   <FormSettings>
     <Form xsi:type="ItemRead">
       <DesktopSettings>
-        <SourceLocation DefaultValue="https://shehrozeniazi41-rgb.github.io/apl-outlook-ai/taskpane.html" />
+        <SourceLocation DefaultValue="https://shehrozeniazi41-rgb.github.io/apl-outlook-ai/taskpane.html?v=0.1.0.3" />
         <RequestedHeight>450</RequestedHeight>
       </DesktopSettings>
     </Form>
@@ -80,7 +80,7 @@
       </bt:Images>
       <bt:Urls>
         <bt:Url id="Commands.Url" DefaultValue="https://shehrozeniazi41-rgb.github.io/apl-outlook-ai/commands.html" />
-        <bt:Url id="Taskpane.Url" DefaultValue="https://shehrozeniazi41-rgb.github.io/apl-outlook-ai/taskpane.html" />
+        <bt:Url id="Taskpane.Url" DefaultValue="https://shehrozeniazi41-rgb.github.io/apl-outlook-ai/taskpane.html?v=0.1.0.3" />
       </bt:Urls>
       <bt:ShortStrings>
         <bt:String id="Group.Label" DefaultValue="APL AI" />
